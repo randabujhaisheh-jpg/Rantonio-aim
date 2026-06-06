@@ -1,0 +1,696 @@
+-- LocalScript inside StarterPlayerScripts
+-- Name this script: RANTONIO AIM
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local mouse = player:GetMouse()
+
+-- ============================================================
+-- SETTINGS
+-- ============================================================
+local Settings = {
+    Enabled       = false,
+    FOV           = 80,
+    Smoothness    = 0.2,
+    TargetLock    = false,
+    AutoShoot     = false,
+    AutoShootRate = 10,
+    CameraSpeed   = 5,
+    LockedTarget  = nil,
+    MobileButtons = false,
+}
+
+local targetList  = {}
+local targetIndex = 1
+
+-- ============================================================
+-- THEME
+-- ============================================================
+local T = {
+    BG        = Color3.fromRGB(5,   5,   8),
+    Accent    = Color3.fromRGB(50,  110, 255),
+    Text      = Color3.fromRGB(220, 225, 255),
+    SubText   = Color3.fromRGB(100, 120, 190),
+    Track     = Color3.fromRGB(20,  20,  35),
+    Knob      = Color3.fromRGB(255, 255, 255),
+    Divider   = Color3.fromRGB(25,  30,  60),
+    BtnBG     = Color3.fromRGB(30,  80,  220),
+    BtnHov    = Color3.fromRGB(50,  110, 255),
+    MobBG     = Color3.fromRGB(25,  70,  200),
+    MobActive = Color3.fromRGB(10,  40,  140),
+    Red       = Color3.fromRGB(180, 40,  40),
+    Green     = Color3.fromRGB(30,  160, 80),
+}
+
+-- ============================================================
+-- HELPERS
+-- ============================================================
+local function addCorner(p, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 8)
+    c.Parent = p
+    return c
+end
+
+local function addStroke(p, col, thick)
+    local s = Instance.new("UIStroke")
+    s.Color = col or T.Accent
+    s.Thickness = thick or 1
+    s.Parent = p
+    return s
+end
+
+-- ============================================================
+-- GUI ROOT
+-- ============================================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "RANTONIO AIM"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = player.PlayerGui
+
+local UI_W   = 300
+local FULL_H = 420
+local MINI_H = 36
+
+-- ============================================================
+-- MAIN FRAME
+-- ============================================================
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, UI_W, 0, FULL_H)
+mainFrame.Position = UDim2.new(0.5, -(UI_W/2), 0.5, -(FULL_H/2))
+mainFrame.BackgroundColor3 = T.BG
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+addCorner(mainFrame, 10)
+addStroke(mainFrame, T.Accent, 1.5)
+
+-- ============================================================
+-- TITLE BAR
+-- ============================================================
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, MINI_H)
+titleBar.BackgroundColor3 = T.BtnBG
+titleBar.BorderSizePixel = 0
+titleBar.ZIndex = 5
+titleBar.Parent = mainFrame
+addCorner(titleBar, 10)
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Text = "RANTONIO AIM"
+titleLabel.Size = UDim2.new(1, -70, 1, 0)
+titleLabel.Position = UDim2.new(0, 12, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextSize = 14
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 6
+titleLabel.Parent = titleBar
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 28, 0, 22)
+minBtn.Position = UDim2.new(1, -34, 0.5, -11)
+minBtn.BackgroundColor3 = Color3.fromRGB(15, 45, 140)
+minBtn.BorderSizePixel = 0
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.TextSize = 17
+minBtn.Font = Enum.Font.GothamBold
+minBtn.ZIndex = 7
+minBtn.Parent = titleBar
+addCorner(minBtn, 5)
+
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    minBtn.Text = minimized and "+" or "-"
+    TweenService:Create(mainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+        Size = UDim2.new(0, UI_W, 0, minimized and MINI_H or FULL_H)
+    }):Play()
+end)
+
+-- ============================================================
+-- SCROLL FRAME
+-- ============================================================
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size = UDim2.new(1, 0, 1, -(MINI_H + 4))
+scrollFrame.Position = UDim2.new(0, 0, 0, MINI_H + 4)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 3
+scrollFrame.ScrollBarImageColor3 = T.Accent
+scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
+scrollFrame.ElasticBehavior = Enum.ElasticBehavior.Always
+scrollFrame.Parent = mainFrame
+
+local content = Instance.new("Frame")
+content.Size = UDim2.new(1, -20, 0, 0)
+content.Position = UDim2.new(0, 10, 0, 6)
+content.AutomaticSize = Enum.AutomaticSize.Y
+content.BackgroundTransparency = 1
+content.Parent = scrollFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Padding = UDim.new(0, 8)
+listLayout.Parent = content
+
+-- ============================================================
+-- UI BUILDER FUNCTIONS
+-- ============================================================
+local function makeDivider(order)
+    local d = Instance.new("Frame")
+    d.Size = UDim2.new(1, 0, 0, 1)
+    d.BackgroundColor3 = T.Divider
+    d.BorderSizePixel = 0
+    d.LayoutOrder = order
+    d.Parent = content
+end
+
+local function makeSectionLabel(text, order)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.TextColor3 = T.Accent
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Text = string.upper(text)
+    lbl.LayoutOrder = order
+    lbl.Parent = content
+end
+
+local function makeToggle(labelText, order, callback)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 30)
+    row.BackgroundTransparency = 1
+    row.LayoutOrder = order
+    row.Parent = content
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Text = labelText
+    lbl.Size = UDim2.new(1, -60, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.TextColor3 = T.Text
+    lbl.TextSize = 13
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = row
+
+    local toggleBg = Instance.new("Frame")
+    toggleBg.Size = UDim2.new(0, 48, 0, 24)
+    toggleBg.Position = UDim2.new(1, -50, 0.5, -12)
+    toggleBg.BackgroundColor3 = T.Track
+    toggleBg.BorderSizePixel = 0
+    toggleBg.Parent = row
+    addCorner(toggleBg, 12)
+    addStroke(toggleBg, T.Accent, 1)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 18, 0, 18)
+    knob.Position = UDim2.new(0, 3, 0.5, -9)
+    knob.BackgroundColor3 = T.SubText
+    knob.BorderSizePixel = 0
+    knob.Parent = toggleBg
+    addCorner(knob, 9)
+
+    local state = false
+
+    local function setToggle(val)
+        state = val
+        local pos  = val and UDim2.new(0, 27, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+        local bgC  = val and T.BtnBG or T.Track
+        local knbC = val and T.Knob  or T.SubText
+        TweenService:Create(knob,     TweenInfo.new(0.15), {Position = pos,          BackgroundColor3 = knbC}):Play()
+        TweenService:Create(toggleBg, TweenInfo.new(0.15), {BackgroundColor3 = bgC}):Play()
+        if callback then callback(val) end
+    end
+
+    toggleBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            setToggle(not state)
+        end
+    end)
+
+    return row, setToggle
+end
+
+local function makeSlider(labelText, order, minVal, maxVal, defaultVal, decimals, callback)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 48)
+    container.BackgroundTransparency = 1
+    container.LayoutOrder = order
+    container.Parent = content
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Text = labelText
+    lbl.Size = UDim2.new(0.62, 0, 0, 16)
+    lbl.Position = UDim2.new(0, 0, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.TextColor3 = T.Text
+    lbl.TextSize = 13
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = container
+
+    local valLabel = Instance.new("TextLabel")
+    valLabel.Text = tostring(defaultVal)
+    valLabel.Size = UDim2.new(0.38, 0, 0, 16)
+    valLabel.Position = UDim2.new(0.62, 0, 0, 0)
+    valLabel.BackgroundTransparency = 1
+    valLabel.TextColor3 = T.Accent
+    valLabel.TextSize = 13
+    valLabel.Font = Enum.Font.GothamBold
+    valLabel.TextXAlignment = Enum.TextXAlignment.Right
+    valLabel.Parent = container
+
+    local track = Instance.new("Frame")
+    track.Size = UDim2.new(1, 0, 0, 7)
+    track.Position = UDim2.new(0, 0, 0, 28)
+    track.BackgroundColor3 = T.Track
+    track.BorderSizePixel = 0
+    track.Parent = container
+    addCorner(track, 4)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 1, 0)
+    fill.BackgroundColor3 = T.BtnBG
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+    addCorner(fill, 4)
+
+    local handle = Instance.new("Frame")
+    handle.Size = UDim2.new(0, 15, 0, 15)
+    handle.AnchorPoint = Vector2.new(0.5, 0.5)
+    handle.Position = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 0.5, 0)
+    handle.BackgroundColor3 = T.Knob
+    handle.BorderSizePixel = 0
+    handle.ZIndex = 2
+    handle.Parent = track
+    addCorner(handle, 8)
+    addStroke(handle, T.Accent, 1)
+
+    local dragging = false
+
+    local function updateSlider(inputX)
+        local rel = math.clamp((inputX - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        local raw = minVal + rel * (maxVal - minVal)
+        local value = decimals and (math.floor(raw * 10^decimals + 0.5) / 10^decimals)
+                               or  math.floor(raw + 0.5)
+        fill.Size = UDim2.new(rel, 0, 1, 0)
+        handle.Position = UDim2.new(rel, 0, 0.5, 0)
+        valLabel.Text = tostring(value)
+        if callback then callback(value) end
+    end
+
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateSlider(input.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            updateSlider(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+-- ============================================================
+-- MOBILE SIDE PANEL (top-right corner, defined before toggle)
+-- ============================================================
+local mobileSidePanel = Instance.new("Frame")
+mobileSidePanel.Name = "MobileSidePanel"
+mobileSidePanel.Size = UDim2.new(0, 180, 0, 130)
+mobileSidePanel.Position = UDim2.new(1, -190, 0, 10)
+mobileSidePanel.BackgroundTransparency = 1
+mobileSidePanel.Visible = false
+mobileSidePanel.ZIndex = 30
+mobileSidePanel.Parent = screenGui
+
+local mobList = Instance.new("UIListLayout")
+mobList.FillDirection = Enum.FillDirection.Vertical
+mobList.SortOrder = Enum.SortOrder.LayoutOrder
+mobList.Padding = UDim.new(0, 6)
+mobList.Parent = mobileSidePanel
+
+local function makeMobFull(text, order)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 38)
+    btn.BackgroundColor3 = T.MobBG
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 13
+    btn.Font = Enum.Font.GothamBold
+    btn.LayoutOrder = order
+    btn.ZIndex = 31
+    btn.Parent = mobileSidePanel
+    addCorner(btn, 10)
+    addStroke(btn, Color3.fromRGB(80, 130, 255), 1.5)
+    return btn
+end
+
+local function makeMobHalfRow(leftText, rightText, order)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundTransparency = 1
+    row.LayoutOrder = order
+    row.Parent = mobileSidePanel
+
+    local function makeHalf(text, xPos)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0.5, -3, 1, 0)
+        btn.Position = UDim2.new(xPos, xPos == 0 and 0 or 3, 0, 0)
+        btn.BackgroundColor3 = T.MobBG
+        btn.BorderSizePixel = 0
+        btn.Text = text
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.TextSize = 12
+        btn.Font = Enum.Font.GothamBold
+        btn.ZIndex = 31
+        btn.Parent = row
+        addCorner(btn, 10)
+        addStroke(btn, Color3.fromRGB(80, 130, 255), 1.5)
+        return btn
+    end
+
+    local l = makeHalf(leftText,  0)
+    local r = makeHalf(rightText, 0.5)
+    return l, r
+end
+
+local aimLockBtn                    = makeMobFull("Aim Lock", 1)
+local targetLeftBtn, targetRightBtn = makeMobHalfRow("< Target", "Target >", 2)
+local autoShootBtn                  = makeMobFull("Auto Shoot", 3)
+
+-- Mobile button logic
+local aimLockOn = false
+aimLockBtn.MouseButton1Click:Connect(function()
+    aimLockOn = not aimLockOn
+    Settings.Enabled    = aimLockOn
+    Settings.TargetLock = aimLockOn
+    aimLockBtn.Text = aimLockOn and "Aim Lock ON" or "Aim Lock"
+    TweenService:Create(aimLockBtn, TweenInfo.new(0.15), {
+        BackgroundColor3 = aimLockOn and T.MobActive or T.MobBG
+    }):Play()
+    if not aimLockOn then
+        Settings.LockedTarget = nil
+        targetList = {}
+        targetIndex = 1
+    end
+end)
+
+targetLeftBtn.MouseButton1Click:Connect(function()
+    targetList = buildTargetList()
+    if #targetList == 0 then return end
+    targetIndex = ((targetIndex - 2) % #targetList) + 1
+    Settings.LockedTarget = targetList[targetIndex]
+end)
+
+targetRightBtn.MouseButton1Click:Connect(function()
+    targetList = buildTargetList()
+    if #targetList == 0 then return end
+    targetIndex = (targetIndex % #targetList) + 1
+    Settings.LockedTarget = targetList[targetIndex]
+end)
+
+local autoShootOn = false
+autoShootBtn.MouseButton1Click:Connect(function()
+    autoShootOn = not autoShootOn
+    Settings.AutoShoot = autoShootOn
+    autoShootBtn.Text = autoShootOn and "Auto Shoot ON" or "Auto Shoot"
+    TweenService:Create(autoShootBtn, TweenInfo.new(0.15), {
+        BackgroundColor3 = autoShootOn and T.MobActive or T.MobBG
+    }):Play()
+end)
+
+-- ============================================================
+-- BUILD MENU CONTENTS
+-- ============================================================
+makeSectionLabel("General", 1)
+makeToggle("Enable", 2, function(val) Settings.Enabled = val end)
+
+makeDivider(3)
+makeSectionLabel("Aim", 4)
+makeSlider("FOV",          5, 10, 180, 80, 0, function(val) Settings.FOV = val; camera.FieldOfView = val end)
+makeSlider("Smoothness",   6,  1, 100, 20, 0, function(val) Settings.Smoothness = val / 100 end)
+makeSlider("Camera Speed", 7,  1,  20,  5, 0, function(val) Settings.CameraSpeed = val end)
+
+makeDivider(8)
+makeSectionLabel("Combat", 9)
+makeSlider("Auto Shoot Rate", 10, 1, 30, 10, 0, function(val)
+    Settings.AutoShootRate = val
+    Settings.AutoShoot = val > 0
+end)
+
+makeDivider(11)
+makeSectionLabel("Target", 12)
+makeToggle("Target Lock", 13, function(val)
+    Settings.TargetLock = val
+    if not val then
+        Settings.LockedTarget = nil
+        targetList = {}
+        targetIndex = 1
+    end
+end)
+
+local targetLabel = Instance.new("TextLabel")
+targetLabel.Size = UDim2.new(1, 0, 0, 16)
+targetLabel.BackgroundTransparency = 1
+targetLabel.TextColor3 = T.SubText
+targetLabel.TextSize = 12
+targetLabel.Font = Enum.Font.Gotham
+targetLabel.TextXAlignment = Enum.TextXAlignment.Left
+targetLabel.TextTruncate = Enum.TextTruncate.AtEnd
+targetLabel.Text = "Target: none"
+targetLabel.LayoutOrder = 14
+targetLabel.Parent = content
+
+local switchRow = Instance.new("Frame")
+switchRow.Size = UDim2.new(1, 0, 0, 34)
+switchRow.BackgroundTransparency = 1
+switchRow.LayoutOrder = 15
+switchRow.Parent = content
+
+local function makeRowBtn(parent, text, xPos, xSize)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(xSize, -3, 1, 0)
+    btn.Position = UDim2.new(xPos, 3, 0, 0)
+    btn.BackgroundColor3 = T.BtnBG
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 13
+    btn.Font = Enum.Font.GothamBold
+    btn.Parent = parent
+    addCorner(btn, 7)
+    addStroke(btn, T.Accent, 1)
+    return btn
+end
+
+local prevBtn = makeRowBtn(switchRow, "< Prev", 0,   0.5)
+local nextBtn = makeRowBtn(switchRow, "Next >", 0.5, 0.5)
+
+makeDivider(16)
+makeSectionLabel("Mobile", 17)
+makeToggle("Mobile Buttons", 18, function(val)
+    Settings.MobileButtons = val
+    mobileSidePanel.Visible = val
+end)
+
+local noteLabel = Instance.new("TextLabel")
+noteLabel.Size = UDim2.new(1, 0, 0, 28)
+noteLabel.BackgroundTransparency = 1
+noteLabel.TextColor3 = T.SubText
+noteLabel.TextSize = 11
+noteLabel.Font = Enum.Font.Gotham
+noteLabel.TextXAlignment = Enum.TextXAlignment.Left
+noteLabel.TextWrapped = true
+noteLabel.Text = "Shows small blue buttons in the top-right corner."
+noteLabel.LayoutOrder = 19
+noteLabel.Parent = content
+
+local bottomPad = Instance.new("Frame")
+bottomPad.Size = UDim2.new(1, 0, 0, 8)
+bottomPad.BackgroundTransparency = 1
+bottomPad.LayoutOrder = 20
+bottomPad.Parent = content
+
+-- ============================================================
+-- OPEN / CLOSE BUTTON
+-- ============================================================
+local openBtn = Instance.new("TextButton")
+openBtn.Size = UDim2.new(0, 36, 0, 36)
+openBtn.Position = UDim2.new(0, 8, 0, 48)
+openBtn.BackgroundColor3 = T.BtnBG
+openBtn.BorderSizePixel = 0
+openBtn.Text = "R"
+openBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+openBtn.TextSize = 15
+openBtn.Font = Enum.Font.GothamBold
+openBtn.ZIndex = 10
+openBtn.Parent = screenGui
+addCorner(openBtn, 8)
+addStroke(openBtn, T.Accent, 1)
+
+local guiVisible = true
+openBtn.MouseButton1Click:Connect(function()
+    guiVisible = not guiVisible
+    mainFrame.Visible = guiVisible
+end)
+openBtn.MouseEnter:Connect(function()
+    TweenService:Create(openBtn, TweenInfo.new(0.1), {BackgroundColor3 = T.BtnHov}):Play()
+end)
+openBtn.MouseLeave:Connect(function()
+    TweenService:Create(openBtn, TweenInfo.new(0.1), {BackgroundColor3 = T.BtnBG}):Play()
+end)
+
+-- ============================================================
+-- FOV CIRCLE
+-- ============================================================
+local fovDisplay = Instance.new("Frame")
+fovDisplay.AnchorPoint = Vector2.new(0.5, 0.5)
+fovDisplay.BackgroundTransparency = 1
+fovDisplay.BorderSizePixel = 0
+fovDisplay.ZIndex = 0
+fovDisplay.Parent = screenGui
+addCorner(fovDisplay, 999)
+addStroke(fovDisplay, T.Accent, 1.2)
+
+-- ============================================================
+-- TARGET SYSTEM
+-- ============================================================
+function buildTargetList()
+    local list = {}
+    local center = camera.ViewportSize / 2
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            local root = p.Character:FindFirstChild("HumanoidRootPart")
+            local hum  = p.Character:FindFirstChildOfClass("Humanoid")
+            if root and hum and hum.Health > 0 then
+                local sp, onScreen = camera:WorldToViewportPoint(root.Position)
+                if onScreen then
+                    local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if dist < Settings.FOV then
+                        table.insert(list, {root = root, dist = dist})
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.dist < b.dist end)
+    local roots = {}
+    for _, v in ipairs(list) do table.insert(roots, v.root) end
+    return roots
+end
+
+local function isTargetValid(t)
+    if not t or not t.Parent then return false end
+    local hum = t.Parent:FindFirstChildOfClass("Humanoid")
+    return hum and hum.Health > 0
+end
+
+nextBtn.MouseButton1Click:Connect(function()
+    targetList = buildTargetList()
+    if #targetList == 0 then return end
+    targetIndex = (targetIndex % #targetList) + 1
+    Settings.LockedTarget = targetList[targetIndex]
+end)
+
+prevBtn.MouseButton1Click:Connect(function()
+    targetList = buildTargetList()
+    if #targetList == 0 then return end
+    targetIndex = ((targetIndex - 2) % #targetList) + 1
+    Settings.LockedTarget = targetList[targetIndex]
+end)
+
+-- ============================================================
+-- AUTO SHOOT
+-- ============================================================
+local lastShot = 0
+local function tryAutoShoot()
+    if not Settings.AutoShoot or not Settings.LockedTarget then return end
+    local now = tick()
+    if now - lastShot >= (1 / Settings.AutoShootRate) then
+        lastShot = now
+        local char = player.Character
+        if char then
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool and tool.Enabled then
+                tool:Activate()
+            end
+        end
+    end
+end
+
+-- ============================================================
+-- MAIN LOOP
+-- ============================================================
+RunService.RenderStepped:Connect(function(dt)
+    local center = camera.ViewportSize / 2
+    fovDisplay.Position = UDim2.new(0, center.X, 0, center.Y)
+    fovDisplay.Size = UDim2.new(0, Settings.FOV * 2, 0, Settings.FOV * 2)
+    fovDisplay.Visible = Settings.Enabled
+
+    if Settings.LockedTarget and Settings.LockedTarget.Parent then
+        targetLabel.Text = "Target: " .. Settings.LockedTarget.Parent.Name
+    else
+        targetLabel.Text = "Target: none"
+    end
+
+    if not Settings.Enabled then
+        Settings.LockedTarget = nil
+        return
+    end
+
+    if Settings.TargetLock then
+        if not Settings.LockedTarget or not isTargetValid(Settings.LockedTarget) then
+            targetList = buildTargetList()
+            targetIndex = 1
+            Settings.LockedTarget = targetList[1]
+        end
+
+        if Settings.LockedTarget and isTargetValid(Settings.LockedTarget) then
+            local sp, onScreen = camera:WorldToViewportPoint(Settings.LockedTarget.Position)
+            if onScreen then
+                local lerpSpeed = math.clamp(
+                    Settings.CameraSpeed * dt * (1 - Settings.Smoothness + 0.05) * 12,
+                    0, 1
+                )
+                local targetCF = CFrame.new(camera.CFrame.Position, Settings.LockedTarget.Position)
+                camera.CFrame = camera.CFrame:Lerp(targetCF, lerpSpeed)
+            else
+                targetList = buildTargetList()
+                targetIndex = 1
+                Settings.LockedTarget = targetList[1]
+            end
+        end
+    end
+
+    tryAutoShoot()
+end)
